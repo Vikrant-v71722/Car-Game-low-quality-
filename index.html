@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏎️ Speed Racer - Car Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            font-family: 'Arial Black', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .game-container {
+            position: relative;
+            text-align: center;
+        }
+
+        canvas {
+            background: #2d2d2d;
+            border: 5px solid #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            display: block;
+            margin: 0 auto;
+        }
+
+        .hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 24px;
+            text-shadow: 3px 3px 5px rgba(0, 0, 0, 0.8);
+            z-index: 10;
+        }
+
+        .score {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 20px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        .lives {
+            background: rgba(255, 0, 0, 0.6);
+            padding: 10px 20px;
+            border-radius: 10px;
+        }
+
+        .start-screen, .game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 100;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 60px;
+            color: #ffd700;
+            text-shadow: 4px 4px 8px rgba(0, 0, 0, 0.8);
+            margin-bottom: 20px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+            color: white;
+            border: none;
+            padding: 20px 50px;
+            font-size: 28px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin: 10px;
+            box-shadow: 0 5px 20px rgba(255, 107, 107, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 8px 30px rgba(255, 107, 107, 0.8);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .controls {
+            margin-top: 20px;
+            font-size: 20px;
+            color: #ffd700;
+        }
+
+        .final-score {
+            font-size: 40px;
+            color: #4ecdc4;
+            margin: 20px 0;
+        }
+
+        .emoji {
+            font-size: 50px;
+            margin: 10px 0;
+        }
+
+        .instructions {
+            max-width: 500px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 15px;
+            margin: 20px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <!-- HUD -->
+        <div class="hud">
+            <div class="score">🏆 Score: <span id="scoreDisplay">0</span></div>
+            <div class="lives">❤️ Lives: <span id="livesDisplay">3</span></div>
+        </div>
+
+        <!-- Start Screen -->
+        <div class="start-screen" id="startScreen">
+            <h1>🏎️ SPEED RACER 🏎️</h1>
+            <div class="emoji">🚗💨</div>
+            <div class="instructions">
+                <p><strong>HOW TO PLAY:</strong></p>
+                <p>⬅️ Use ARROW KEYS to move left/right</p>
+                <p>🚧 Avoid obstacles!</p>
+                <p>⭐ Collect coins for bonus points!</p>
+                <p>💪 You have 3 lives - Don't crash!</p>
+            </div>
+            <button class="btn" onclick="startGame()">🎮 START GAME</button>
+            <div class="controls">
+                <p>🔊 Game has sound effects!</p>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div class="game-over-screen hidden" id="gameOverScreen">
+            <h1>GAME OVER!</h1>
+            <div class="emoji">😢</div>
+            <div class="final-score">Final Score: <span id="finalScore">0</span></div>
+            <button class="btn" onclick="restartGame()">🔄 PLAY AGAIN</button>
+        </div>
+
+        <!-- Game Canvas -->
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game variables
+        let gameRunning = false;
+        let score = 0;
+        let lives = 3;
+        let speed = 3;
+        let frameCount = 0;
+
+        // Car object
+        const car = {
+            x: canvas.width / 2 - 25,
+            y: canvas.height - 120,
+            width: 50,
+            height: 80,
+            speed: 6
+        };
+
+        // Arrays for obstacles and coins
+        let obstacles = [];
+        let coins = [];
+        let roadLines = [];
+
+        // Audio context for sound effects (using Web Audio API for better performance)
+        let audioContext;
+        let isMuted = false;
+
+        // Initialize audio
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        // Play beep sound (for coin collection)
+        function playBeep(frequency = 800, duration = 100) {
+            if (isMuted || !audioContext) return;
+            
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = frequency;
+            oscillator.type = 'sine';
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration / 1000);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + duration / 1000);
+        }
+
+        // Play crash sound
+        function playCrash() {
+            if (isMuted || !audioContext) return;
+            
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = 100;
+            oscillator.type = 'sawtooth';
+            
+            gainNode.gain.setValueAtTime(0.5, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.3);
+        }
+
+        // Play coin sound
+        function playCoin() {
+            if (isMuted || !audioContext) return;
+            
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.setValueAtTime(1000, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(1500, audioContext.currentTime + 0.1);
+            oscillator.type = 'sine';
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.15);
+        }
+
+        // Initialize road lines
+        function initRoadLines() {
+            roadLines = [];
+            for (let i = 0; i < 8; i++) {
+                roadLines.push({
+                    x: canvas.width / 2 - 2,
+                    y: i * 100,
+                    width: 4,
+                    height: 50
+                });
+            }
+        }
+
+        // Draw car
+        function drawCar() {
+            // Car body
+            ctx.fillStyle = '#ff4444';
+            ctx.fillRect(car.x, car.y, car.width, car.height);
+            
+            // Car top (windshield)
+            ctx.fillStyle = '#990000';
+            ctx.fillRect(car.x + 5, car.y, car.width - 10, 30);
+            
+            // Windows
+            ctx.fillStyle = '#333';
+            ctx.fillRect(car.x + 10, car.y + 5, car.width - 20, 20);
+            
+            // Wheels
+            ctx.fillStyle = '#000';
+            ctx.fillRect(car.x - 5, car.y + 10, 8, 20);
+            ctx.fillRect(car.x + car.width - 3, car.y + 10, 8, 20);
+            ctx.fillRect(car.x - 5, car.y + 50, 8, 20);
+            ctx.fillRect(car.x + car.width - 3, car.y + 50, 8, 20);
+            
+            // Headlights
+            ctx.fillStyle = '#ffff00';
+            ctx.fillRect(car.x + 5, car.y + car.height - 5, 10, 5);
+            ctx.fillRect(car.x + car.width - 15, car.y + car.height - 5, 10, 5);
+        }
+
+        // Draw road
+        function drawRoad() {
+            // Road background
+            ctx.fillStyle = '#404040';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Grass borders
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(0, 0, 50, canvas.height);
+            ctx.fillRect(canvas.width - 50, 0, 50, canvas.height);
+            
+            // Road lines
+            ctx.fillStyle = '#fff';
+            roadLines.forEach(line => {
+                ctx.fillRect(line.x, line.y, line.width, line.height);
+            });
+        }
+
+        // Update road lines
+        function updateRoadLines() {
+            roadLines.forEach(line => {
+                line.y += speed;
+                if (line.y > canvas.height) {
+                    line.y = -50;
+                }
+            });
+        }
+
+        // Create obstacle
+        function createObstacle() {
+            const lanes = [75, 175, 275];
+            const lane = lanes[Math.floor(Math.random() * lanes.length)];
+            
+            const colors = ['#0066cc', '#00cc66', '#cc6600', '#9900cc'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            
+            obstacles.push({
+                x: lane,
+                y: -100,
+                width: 50,
+                height: 80,
+                color: color
+            });
+        }
+
+        // Create coin
+        function createCoin() {
+            const lanes = [75, 175, 275];
+            const lane = lanes[Math.floor(Math.random() * lanes.length)];
+            
+            coins.push({
+                x: lane + 15,
+                y: -50,
+                radius: 15
+            });
+        }
+
+        // Draw obstacles
+        function drawObstacles() {
+            obstacles.forEach(obstacle => {
+                // Car body
+                ctx.fillStyle = obstacle.color;
+                ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+                
+                // Car top
+                const darkerColor = obstacle.color.replace('cc', '66');
+                ctx.fillStyle = darkerColor;
+                ctx.fillRect(obstacle.x + 5, obstacle.y + 50, obstacle.width - 10, 30);
+                
+                // Windows
+                ctx.fillStyle = '#333';
+                ctx.fillRect(obstacle.x + 10, obstacle.y + 55, obstacle.width - 20, 20);
+                
+                // Wheels
+                ctx.fillStyle = '#000';
+                ctx.fillRect(obstacle.x - 5, obstacle.y + 10, 8, 20);
+                ctx.fillRect(obstacle.x + obstacle.width - 3, obstacle.y + 10, 8, 20);
+                ctx.fillRect(obstacle.x - 5, obstacle.y + 50, 8, 20);
+                ctx.fillRect(obstacle.x + obstacle.width - 3, obstacle.y + 50, 8, 20);
+            });
+        }
+
+        // Draw coins
+        function drawCoins() {
+            coins.forEach(coin => {
+                // Outer circle (gold)
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Inner circle (darker gold)
+                ctx.fillStyle = '#daa520';
+                ctx.beginPath();
+                ctx.arc(coin.x, coin.y, coin.radius - 5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Star effect
+                ctx.fillStyle = '#ffd700';
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('★', coin.x, coin.y);
+            });
+        }
+
+        // Update obstacles
+        function updateObstacles() {
+            obstacles.forEach((obstacle, index) => {
+                obstacle.y += speed;
+                
+                // Remove if off screen
+                if (obstacle.y > canvas.height) {
+                    obstacles.splice(index, 1);
+                    score += 10; // Points for dodging
+                }
+            });
+        }
+
+        // Update coins
+        function updateCoins() {
+            coins.forEach((coin, index) => {
+                coin.y += speed;
+                
+                // Remove if off screen
+                if (coin.y > canvas.height) {
+                    coins.splice(index, 1);
+                }
+            });
+        }
+
+        // Check collision
+        function checkCollision() {
+            // Check obstacle collision
+            obstacles.forEach((obstacle, index) => {
+                if (car.x < obstacle.x + obstacle.width &&
+                    car.x + car.width > obstacle.x &&
+                    car.y < obstacle.y + obstacle.height &&
+                    car.y + car.height > obstacle.y) {
+                    
+                    // Collision detected
+                    obstacles.splice(index, 1);
+                    lives--;
+                    playCrash();
+                    
+                    // Flash effect
+                    canvas.style.opacity = '0.5';
+                    setTimeout(() => {
+                        canvas.style.opacity = '1';
+                    }, 100);
+                    
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                }
+            });
+            
+            // Check coin collision
+            coins.forEach((coin, index) => {
+                const distance = Math.sqrt(
+                    Math.pow(car.x + car.width / 2 - coin.x, 2) +
+                    Math.pow(car.y + car.height / 2 - coin.y, 2)
+                );
+                
+                if (distance < car.width / 2 + coin.radius) {
+                    coins.splice(index, 1);
+                    score += 50;
+                    playCoin();
+                }
+            });
+        }
+
+        // Update HUD
+        function updateHUD() {
+            document.getElementById('scoreDisplay').textContent = score;
+            document.getElementById('livesDisplay').textContent = lives;
+        }
+
+        // Game loop
+        function gameLoop() {
+            if (!gameRunning) return;
+            
+            frameCount++;
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw everything
+            drawRoad();
+            updateRoadLines();
+            drawObstacles();
+            drawCoins();
+            drawCar();
+            
+            // Update game objects
+            updateObstacles();
+            updateCoins();
+            checkCollision();
+            updateHUD();
+            
+            // Create obstacles
+            if (frameCount % 90 === 0) {
+                createObstacle();
+            }
+            
+            // Create coins
+            if (frameCount % 120 === 0) {
+                createCoin();
+            }
+            
+            // Increase difficulty
+            if (frameCount % 500 === 0) {
+                speed += 0.5;
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Keyboard controls
+        const keys = {};
+        
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            
+            if (keys['ArrowLeft'] && car.x > 60) {
+                car.x -= car.speed;
+            }
+            if (keys['ArrowRight'] && car.x < canvas.width - car.width - 60) {
+                car.x += car.speed;
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        // Start game
+        function startGame() {
+            initAudio();
+            document.getElementById('startScreen').classList.add('hidden');
+            gameRunning = true;
+            score = 0;
+            lives = 3;
+            speed = 3;
+            frameCount = 0;
+            obstacles = [];
+            coins = [];
+            car.x = canvas.width / 2 - 25;
+            initRoadLines();
+            playBeep(600, 50);
+            gameLoop();
+        }
+
+        // Game over
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+            playCrash();
+        }
+
+        // Restart game
+        function restartGame() {
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            startGame();
+        }
+
+        // Initialize road lines on load
+        initRoadLines();
+    </script>
+</body>
+</html>
